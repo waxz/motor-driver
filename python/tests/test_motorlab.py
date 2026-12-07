@@ -260,6 +260,20 @@ class DamiaoOnFakeAdapter(unittest.TestCase):
             self.assertAlmostEqual(fake.motors[1].cmd[0], 0.0)
             del drv
 
+    def test_late_replies_are_not_missed(self):
+        """Replies that take 1 ms (inside the SDK's 2 ms read timeout) must be read by the call that
+        asked for them, on every call, not only on the first ones."""
+        with FakeDamiao({1: ("DM4310", 0x11)}, reply_delay=0.001) as fake:
+            drv = ml.open_driver(self.config(fake.port))
+            motor = fake.motors[1]  # disabled, at rest: it stays where it is put
+            missed = 0
+            for i in range(50):
+                motor.q = 0.01 * i
+                if abs(drv.read(0).position - motor.q) > 1e-3:
+                    missed += 1
+            self.assertEqual(missed, 0, f"{missed} of 50 reads returned the previous reply")
+            del drv
+
     def test_send_releases_the_gil(self):
         with FakeDamiao({1: ("DM4310", 0x11)}) as fake:
             drv = ml.open_driver(self.config(fake.port))

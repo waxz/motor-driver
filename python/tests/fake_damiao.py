@@ -66,7 +66,9 @@ class FakeMotor:
 
 
 class FakeDamiao:
-    def __init__(self, motors: dict[int, tuple[str, int]]):
+    def __init__(self, motors: dict[int, tuple[str, int]], reply_delay: float = 0.0):
+        """reply_delay: s between a frame and its reply (a real adapter and motor take ~0.2-1 ms)."""
+        self.reply_delay = reply_delay
         self.motors = {sid: FakeMotor(sid, master, kind) for sid, (kind, master) in motors.items()}
         self.master_fd, slave_fd = pty.openpty()
         tty.setraw(slave_fd)
@@ -89,6 +91,10 @@ class FakeDamiao:
         return False
 
     def _reply(self, can_id: int, data: bytes):
+        if self.reply_delay:
+            end = time.perf_counter() + self.reply_delay
+            while time.perf_counter() < end:
+                pass
         os.write(self.master_fd, bytes([0xAA, 0x11, 0x08]) + struct.pack("<I", can_id) + data + bytes([0x55]))
 
     def _loop(self):

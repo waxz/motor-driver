@@ -47,55 +47,50 @@ public:
     return ret;
   }
 
+  // Waits up to the timeout for data, then reads what is there (at most len bytes)
   ssize_t recv(uint8_t* data, size_t len)
   {
-    FD_ZERO(&rSet_);
-    FD_SET(fd_, &rSet_);
-    ssize_t recv_len = 0;
-
-    switch (select(fd_ + 1, &rSet_, NULL, NULL, &timeout_))
-    {
-    case -1: // error
-      // std::cout << "communication error" << std::endl;
-      break;
-    case 0: // timeout
-      // std::cout << "timeout" << std::endl;
-      break;
-    default:
-      recv_len = ::read(fd_, data, len);
-      break;
-    }
-
-    return recv_len;
+    return recv_within(data, len, timeout_);
   }
 
+  // One frame of `len` bytes starting with `head`, waiting up to the timeout for all of it.
+  // Leaves `data` unchanged if no whole frame came in time (the bytes stay queued).
   void recv(uint8_t* data, uint8_t head, ssize_t len)
   {
-    // Store data in the queue
-    ssize_t recv_len = this->recv(recv_buf.data(), len);
-    for (int i = 0; i < recv_len; i++)
+    using clock = std::chrono::steady_clock;
+    const clock::time_point deadline =
+        clock::now() + std::chrono::seconds(timeout_.tv_sec) + std::chrono::microseconds(timeout_.tv_usec);
+    while (true)
     {
-      recv_queue.push(recv_buf[i]);
-    }
-
-    // Find the frame header
-    while (recv_queue.size() >= len)
-    {
-      if(recv_queue.front() != head)
+      // Find the frame header
+      while (recv_queue.size() >= static_cast<size_t>(len) && recv_queue.front() != head)
       {
         recv_queue.pop();
-        continue;
       }
-      break;
-    }
-
-    if(recv_queue.size() < len) return;
-
-    // Read the data
-    for(int i = 0; i < len; i++)
-    {
-      data[i] = recv_queue.front();
-      recv_queue.pop();
+      if (recv_queue.size() >= static_cast<size_t>(len))
+      {
+        for (ssize_t i = 0; i < len; i++)
+        {
+          data[i] = recv_queue.front();
+          recv_queue.pop();
+        }
+        return;
+      }
+      const auto left = std::chrono::duration_cast<std::chrono::microseconds>(deadline - clock::now()).count();
+      if (left <= 0)
+      {
+        return;
+      }
+      timeval wait{static_cast<time_t>(left / 1000000), static_cast<suseconds_t>(left % 1000000)};
+      const ssize_t recv_len = recv_within(recv_buf.data(), recv_buf.size(), wait);
+      if (recv_len < 0)
+      {
+        return;
+      }
+      for (ssize_t i = 0; i < recv_len; i++)
+      {
+        recv_queue.push(recv_buf[i]);
+      }
     }
   }
 
@@ -106,6 +101,24 @@ public:
   }
 
 private:
+  // select() on Linux writes the time left back into its timeout, so it always gets a copy: passing
+  // timeout_ itself shrank it on every wait until reads stopped waiting at all, and a reply that
+  // came a little late was read by the next call (every feedback one exchange old)
+  ssize_t recv_within(uint8_t* data, size_t len, timeval timeout)
+  {
+    FD_ZERO(&rSet_);
+    FD_SET(fd_, &rSet_);
+    switch (select(fd_ + 1, &rSet_, NULL, NULL, &timeout))
+    {
+    case -1: // error
+      return -1;
+    case 0: // timeout
+      return 0;
+    default:
+      return ::read(fd_, data, len);
+    }
+  }
+
   void Init(std::string port, speed_t baudrate)
   {
     int ret;
