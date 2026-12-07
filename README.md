@@ -44,6 +44,31 @@ With CMake 3.25+ and Ninja, the presets configure, build, test and package in on
 cmake --workflow --preset linux-release   # or linux-debug (ASan/UBSan)
 ```
 
+## Drive a whole arm from a config file
+
+[examples/damiao_arm6.json](examples/damiao_arm6.json) describes six DM4310 (J1 to J6, ids 1-6,
+master ids 17-22) on one USB2CAN adapter at `/dev/m1`. The example program, in C++
+([examples/arm6_demo.cpp](examples/arm6_demo.cpp), built as `bin/arm6_demo`) and in Python
+([examples/arm6_demo.py](examples/arm6_demo.py)), goes through every motor in such a file:
+
+1. **Connect:** `openDriverFile` / `open_driver_file` opens the adapter's serial port and
+   registers each motor.
+2. **Enable and check:** each motor is enabled and must report itself enabled, or the program
+   stops (check the motor's id, master id and power).
+3. **Configure:** the first impedance command switches each motor to MIT mode, holding its start
+   position. Each joint gets a SafetyGuard around that position.
+4. **Command and feedback:** every 4 ms, each joint gets its target through its guard, and the
+   position, speed and torque that come back are printed 4 times a second.
+
+```sh
+./out/build/linux-release/bin/arm6_demo examples/damiao_arm6.json          # hold each joint 3 s
+./out/build/linux-release/bin/arm6_demo examples/damiao_arm6.json --move   # out by 0.1 rad and back
+python examples/arm6_demo.py examples/damiao_arm6.json --move              # the same in Python
+```
+
+Every motor is disabled at the end, also on Ctrl+C or a failed check. The Python version also
+takes `--amplitude`, `--kp`, `--kd`, `--dt` and `--max-torque`.
+
 ## Python bindings
 
 The build also makes the Python package `motorlab` (pybind11) in `<build>/python`, for the

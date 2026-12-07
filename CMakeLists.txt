@@ -86,6 +86,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_include_directories(motorlab_damiao_driver PRIVATE ./include)
     target_link_libraries(motorlab_damiao_driver PUBLIC motorlab_damiao_protocol)
 
+    # Example: every motor of a config file, from connecting to feedback (examples/arm6_demo.py in Python)
+    add_executable(arm6_demo examples/arm6_demo.cpp)
+    target_include_directories(arm6_demo PRIVATE src)
+    target_link_libraries(arm6_demo PRIVATE motorlab_damiao_driver motorlab_algorithms)
+    set_common_flags(arm6_demo)
+
     # Python bindings (pybind11): the package `motorlab` in <build>/python. Picks the active venv's
     # Python ($VIRTUAL_ENV), or -DPython_EXECUTABLE=...; needs its headers (Development.Module).
     option(MOTORLAB_PYTHON "Build the Python bindings (pybind11)" ON)
