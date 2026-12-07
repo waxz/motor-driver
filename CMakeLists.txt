@@ -86,6 +86,40 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_include_directories(motorlab_damiao_driver PRIVATE ./include)
     target_link_libraries(motorlab_damiao_driver PUBLIC motorlab_damiao_protocol)
 
+    # Python bindings (pybind11): the package `motorlab` in <build>/python. Picks the active venv's
+    # Python ($VIRTUAL_ENV), or -DPython_EXECUTABLE=...; needs its headers (Development.Module).
+    option(MOTORLAB_PYTHON "Build the Python bindings (pybind11)" ON)
+    if(MOTORLAB_PYTHON)
+        find_package(Python 3.8 COMPONENTS Interpreter Development.Module)
+        if(NOT Python_FOUND)
+            message(WARNING "Python bindings skipped: no Python with headers found "
+                    "(activate a venv or pass -DPython_EXECUTABLE=...; or -DMOTORLAB_PYTHON=OFF)")
+        else()
+            build_external_project(pybind11
+                    URL https://github.com/pybind/pybind11/archive/refs/tags/v3.0.1.tar.gz
+                    SOURCE_ONLY)
+            set(PYBIND11_FINDPYTHON ON)
+            add_subdirectory(${pybind11_SOURCE_DIR} ${CMAKE_BINARY_DIR}/_deps/pybind11 EXCLUDE_FROM_ALL)
+
+            pybind11_add_module(motorlab_python python/src/motorlab_py.cpp)
+            target_link_libraries(motorlab_python PRIVATE motorlab_damiao_driver motorlab_algorithms nlohmann_json)
+            set(motorlab_python_dir ${CMAKE_BINARY_DIR}/python/motorlab)
+            set_target_properties(motorlab_python PROPERTIES OUTPUT_NAME _motorlab
+                    LIBRARY_OUTPUT_DIRECTORY ${motorlab_python_dir})
+            add_custom_command(TARGET motorlab_python POST_BUILD
+                    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    ${CMAKE_CURRENT_SOURCE_DIR}/python/motorlab/__init__.py ${motorlab_python_dir}/__init__.py)
+
+            add_test(NAME python_bindings
+                    COMMAND ${Python_EXECUTABLE} -m unittest discover -v -s ${CMAKE_CURRENT_SOURCE_DIR}/python/tests)
+            set_tests_properties(python_bindings PROPERTIES ENVIRONMENT "PYTHONPATH=${CMAKE_BINARY_DIR}/python")
+
+            install(TARGETS motorlab_python LIBRARY DESTINATION python/motorlab)
+            install(FILES python/motorlab/__init__.py DESTINATION python/motorlab)
+            message(STATUS "Python bindings: ${Python_EXECUTABLE} (${Python_VERSION}) -> ${CMAKE_BINARY_DIR}/python")
+        endif()
+    endif()
+
 
 
 else()
