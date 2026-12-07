@@ -1,0 +1,9 @@
+{"driver": "damiao", "port": "/dev/m1", "baud": 921600,
+ "motors": [
+   {"name": "J1", "type": "DM4310", "id": 1, "master": 17},
+   {"name": "J2", "type": "DM4310", "id": 2, "master": 18},
+   {"name": "J3", "type": "DM4310", "id": 3, "master": 19},
+   {"name": "J4", "type": "DM4310", "id": 4, "master": 20},
+   {"name": "J5", "type": "DM4310", "id": 5, "master": 21},
+   {"name": "J6", "type": "DM4310", "id": 6, "master": 22}
+ ]}
